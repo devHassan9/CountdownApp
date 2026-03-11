@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Countdown App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="overlay"></div>
+    <div class="container">
+        <header>
+            <h1 id="headline">My Special Countdown</h1>
+        </header>
+        
+        <main>
+            <div class="countdown-placeholders">
+                <div class="counter-box">
+                    <span class="value">00</span>
+                    <span class="label">Days</span>
+                </div>
+                <div class="counter-box">
+                    <span class="value">00</span>
+                    <span class="label">Hours</span>
+                </div>
+                <div class="counter-box">
+                    <span class="value">00</span>
+                    <span class="label">Minutes</span>
+                </div>
+                <div class="counter-box">
+                    <span class="value">00</span>
+                    <span class="label">Seconds</span>
+                </div>
+            </div>
+
+            <div class="login-section">
+                <h2>Login to Sync</h2>
+                <form id="login-form">
+                    <div class="form-group">
+                        <label for="email">Email Address</label>
+                        <input type="email" id="email" name="email" placeholder="Enter your email" required />
+                    </div>
+                    <button type="submit">Login</button>
+                </form>
+            </div>
+        </main>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
