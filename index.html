@@ -46,5 +46,323 @@
         </main>
     </div>
     <script src="script.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+    <script>
+        const firebaseConfig = {
+          apiKey: "AIzaSyDt4HFq2D_bj0WRrs6No0GdQgr8y35SQNU",
+          authDomain: "countdownapp-6749c.firebaseapp.com",
+          projectId: "countdownapp-6749c",
+          storageBucket: "countdownapp-6749c.firebasestorage.app",
+          messagingSenderId: "458549589638",
+          appId: "1:458549589638:web:c395adea7af891541e4307",
+          measurementId: "G-Y0RHL1BDBX"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const storage = firebase.storage();
+        
+        // ────────────────────────────────────────────────
+        // Login button logic
+        const emailInput = document.querySelector('input');
+        const loginButton = document.querySelector('button');
+        
+        if (loginButton && emailInput) {
+          loginButton.addEventListener('click', function(e) {
+            e.preventDefault();
+            const email = emailInput.value.trim();
+            if (!email) {
+              alert('Please enter your email address');
+              return;
+            }
+        
+            const actionCodeSettings = {
+              url: window.location.href,
+              handleCodeInApp: true
+            };
+        
+            auth.sendSignInLinkToEmail(email, actionCodeSettings)
+              .then(() => {
+                localStorage.setItem('emailForSignIn', email);
+                alert('Magic link sent! Check your email (including spam/junk). Click the link inside to log in.');
+              })
+              .catch((error) => {
+                alert('Error sending link: ' + error.message);
+              });
+          });
+        }
+        
+        // Handle when user clicks the link from email
+        if (auth.isSignInWithEmailLink(window.location.href)) {
+          let email = localStorage.getItem('emailForSignIn');
+          if (!email) {
+            email = prompt('Please enter the email you used to sign in:');
+          }
+          if (email) {
+            auth.signInWithEmailLink(email, window.location.href)
+              .then((result) => {
+                localStorage.removeItem('emailForSignIn');
+                alert('Success! You are logged in as ' + result.user.email);
+              })
+              .catch((error) => {
+                alert('Login failed: ' + error.message);
+              });
+          }
+        }
+        
+        // Show / hide login area when logged in / out
+        auth.onAuthStateChanged((user) => {
+          let loginArea = document.querySelector('form')?.parentElement;
+          if (!loginArea) loginArea = document.body.lastElementChild;
+          
+          let placeholders = document.querySelector('.countdown-placeholders');
+        
+          if (user) {
+            if (loginArea) loginArea.style.display = 'none';
+            if (placeholders) placeholders.style.display = 'none';
+            
+            // Check if dashboard already exists
+            let existingDashboard = document.getElementById('dashboard');
+            if (existingDashboard) return; // Prevent duplicating on state changes
+        
+            const dashboard = document.createElement('div');
+            dashboard.id = 'dashboard';
+            dashboard.style.textAlign = 'center';
+            dashboard.style.margin = '40px auto';
+            dashboard.style.color = 'white';
+            dashboard.style.maxWidth = '600px';
+            dashboard.innerHTML = `
+              <h2>Create New Counter</h2>
+              <form id="createCounterForm">
+                  <input id="headlineInput" type="text" placeholder="Headline (e.g. My Birthday)" style="width:300px; padding:10px; margin:10px; border-radius:8px; border:none; outline:none; font-family:inherit;">
+                  <input id="targetDateInput" type="datetime-local" style="padding:10px; margin:10px; border-radius:8px; border:none; outline:none; font-family:inherit;">
+                  <br>
+                  <label for="backgroundImage" style="display:block; margin-top:10px; font-size:0.9em; opacity:0.8;">Custom Background Image (Optional, max 5MB)</label>
+                  <input type="file" id="backgroundImage" accept="image/*" style="margin:10px;">
+                  <br>
+                  <button id="createCounterBtn" type="submit" style="padding:10px 20px; background:#ff4444; color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold; font-family:inherit; margin-top:10px;">Create Counter</button>
+              </form>
+              <h3 style="margin-top:40px;">Your Counters (max 5)</h3>
+              <div id="countersList"></div>
+            `;
+            // Append to main so it stays within the styled container bounds properly
+            document.querySelector('main').appendChild(dashboard);
+            
+            // Handle create button
+            document.getElementById('createCounterBtn').addEventListener('click', (e) => {
+              e.preventDefault();
+              let headline = document.getElementById('headlineInput').value.trim();
+              let targetDate = document.getElementById('targetDateInput').value;
+              
+              console.log('Button clicked', { headline, targetDate });
+              
+              if (!headline || !targetDate) {
+                alert('Please provide both headline and target date!');
+                return;
+              }
+              
+              try {
+                  db.collection('users').doc(user.uid).collection('counters').get().then(snap => {
+                    console.log('Current counter count:', snap.size);
+                    if (snap.size >= 5) { 
+                        alert('You have reached the maximum of 5 counters.'); 
+                        return; 
+                    }
+                    
+                    const fileInput = document.getElementById('backgroundImage');
+                    const file = fileInput.files && fileInput.files[0];
+                    const createBtn = document.getElementById('createCounterBtn');
+                    
+                    if (file && file.size > 5 * 1024 * 1024) {
+                        alert('Image file is too large! Please choose an image smaller than 5MB.');
+                        return;
+                    }
+                    
+                    const saveCounter = (bgUrl) => {
+                        const payload = {
+                          headline: headline,
+                          targetDate: targetDate, // string like '2026-12-25T12:00'
+                          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        };
+                        
+                        if (bgUrl) {
+                            payload.backgroundUrl = bgUrl;
+                        }
+                        
+                        db.collection('users').doc(user.uid).collection('counters').add(payload).then(() => {
+                          console.log('Counter saved successfully');
+                          alert('Counter created!');
+                          
+                          if (bgUrl) {
+                              console.log('Immediately updating body background to newly created image:', bgUrl);
+                              document.body.style.setProperty('background-image', `url(${bgUrl})`, 'important');
+                              document.body.style.setProperty('background-size', 'cover', 'important');
+                              document.body.style.setProperty('background-position', 'center', 'important');
+                              document.body.style.setProperty('background-repeat', 'no-repeat', 'important');
+                              document.body.style.setProperty('background-attachment', 'fixed', 'important');
+                          }
+                          
+                          // Clear form
+                          document.getElementById('headlineInput').value = '';
+                          document.getElementById('targetDateInput').value = '';
+                          fileInput.value = '';
+                        }).catch(err => {
+                            console.error('Save error:', err);
+                            alert('Error saving: ' + err.message);
+                        }).finally(() => {
+                            createBtn.textContent = 'Create Counter';
+                            createBtn.disabled = false;
+                        });
+                    };
+
+                    createBtn.textContent = 'Creating...';
+                    createBtn.disabled = true;
+
+                    if (file) {
+                        console.log('Uploading background image...', file.name);
+                        createBtn.textContent = 'Uploading image...';
+                        const ref = storage.ref(`users/${user.uid}/backgrounds/${Date.now()}_${file.name}`);
+                        ref.put(file).then(snapshot => {
+                            return snapshot.ref.getDownloadURL();
+                        }).then(url => {
+                            console.log('Upload successful, URL:', url);
+                            saveCounter(url);
+                        }).catch(err => {
+                            console.error('Upload error:', err);
+                            alert('Upload error: ' + err.message);
+                            createBtn.textContent = 'Create Counter';
+                            createBtn.disabled = false;
+                        });
+                    } else {
+                        saveCounter(null);
+                    }
+                    
+                  }).catch(err => console.error('Count error:', err));
+              } catch (error) {
+                  console.error('Unexpected error during save:', error);
+                  alert('An unexpected error occurred: ' + error.message);
+              }
+            });
+            
+            // Load and display counters real-time
+            try {
+                // Ensure we sort by createdAt descending to always get the newest counter first
+                db.collection('users').doc(user.uid).collection('counters')
+                  .orderBy('createdAt', 'desc')
+                  .onSnapshot(snap => {
+                  let list = document.getElementById('countersList');
+                  if (!list) return;
+                  list.innerHTML = '';
+                  
+                  console.log('Firestore snapshot received, docs count:', snap.size);
+                  
+                  let newestBackgroundUrl = null;
+                  
+                  snap.forEach(doc => {
+                    let data = doc.data();
+                    console.log('Processing counter:', doc.id, 'createdAt:', data.createdAt?.toDate?.(), 'bgUrl:', data.backgroundUrl);
+                    
+                    let div = document.createElement('div');
+                    div.style.margin = '20px auto';
+                    div.style.padding = '20px';
+                    
+                    // Apply specific background if it exists, otherwise use fallback glassmorphism
+                    if (data.backgroundUrl) {
+                        div.style.background = `linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), url('${data.backgroundUrl}')`;
+                        div.style.backgroundSize = 'cover';
+                        div.style.backgroundPosition = 'center';
+                        div.style.border = '2px solid rgba(255,255,255,0.5)';
+                    } else {
+                        div.style.background = 'rgba(255,255,255,0.15)';
+                        div.style.border = '1px solid rgba(255,255,255,0.3)';
+                    }
+                    
+                    div.style.borderRadius = '16px';
+                    
+                    // Safe date parsing
+                    let targetDateObj = new Date(data.targetDate);
+                    let dateDisplay = isNaN(targetDateObj.getTime()) ? 'Invalid Date' : targetDateObj.toLocaleString();
+    
+                    div.innerHTML = `
+                      <h3 style="margin-bottom:10px; font-size:1.4em; text-shadow: 1px 1px 3px rgba(0,0,0,0.8);">${data.headline || 'Untitled'}</h3>
+                      <p style="font-size:0.9em; opacity:0.9; margin-bottom:15px; text-shadow: 1px 1px 2px rgba(0,0,0,0.8);">Target: ${dateDisplay}</p>
+                      <div id="countdown-${doc.id}" style="font-size:1.8em; font-weight:bold; letter-spacing:1px; text-shadow: 1px 1px 3px rgba(0,0,0,0.3);"></div>
+                    `;
+                    list.appendChild(div);
+                    
+                    // Simple countdown updated every second
+                    let countdownEl = document.getElementById(`countdown-${doc.id}`);
+                    let interval = setInterval(() => {
+                      // Check if element is still in DOM
+                      if (!document.getElementById(`countdown-${doc.id}`)) {
+                        clearInterval(interval);
+                        return;
+                      }
+                      
+                      let end = targetDateObj.getTime();
+                      if (isNaN(end)) {
+                          countdownEl.innerHTML = 'Invalid Date';
+                          clearInterval(interval);
+                          return;
+                      }
+                      
+                      let now = new Date().getTime();
+                      let dist = end - now;
+                      if (dist < 0) {
+                        countdownEl.innerHTML = 'Expired!';
+                        clearInterval(interval);
+                        return;
+                      }
+                      let days = Math.floor(dist / (1000*60*60*24));
+                      let hours = Math.floor((dist % (1000*60*60*24)) / (1000*60*60));
+                      let mins = Math.floor((dist % (1000*60*60)) / (1000*60));
+                      let secs = Math.floor((dist % (1000*60)) / 1000);
+                      countdownEl.innerHTML = `${days}d ${hours}h ${mins}m ${secs}s`;
+                    }, 1000);
+                  });
+                  // Second pass to find the absolutely newest background
+                  let newestBgUrl = null;
+                  snap.forEach(doc => {
+                    let d = doc.data();
+                    if (d.backgroundUrl && !newestBgUrl) {
+                      newestBgUrl = d.backgroundUrl;
+                    }
+                  });
+                  console.log('Selected newest background URL:', newestBgUrl);
+                  
+                  // Apply highest priority (newest) background image to the body
+                  if (newestBgUrl) {
+                      console.log('Page background set to:', newestBgUrl);
+                      document.body.style.setProperty('background-image', `url(${newestBgUrl})`, 'important');
+                      document.body.style.setProperty('background-size', 'cover', 'important');
+                      document.body.style.setProperty('background-position', 'center', 'important');
+                      document.body.style.setProperty('background-repeat', 'no-repeat', 'important');
+                      document.body.style.setProperty('background-attachment', 'fixed', 'important');
+                  } else {
+                      // Fallback to default gradient
+                      console.log('No custom bg - reverted to gradient');
+                      document.body.style.setProperty('background-image', 'none', 'important');
+                      document.body.style.setProperty('background', 'linear-gradient(to bottom right, #6a11cb, #2575fc)', 'important');
+                  }
+                  
+                }, (error) => {
+                    console.error("Snapshot listener error:", error);
+                });
+            } catch (error) {
+                 console.error("Error setting up snapshot listener:", error);
+            }
+        
+          } else {
+            if (loginArea) loginArea.style.display = 'block';
+            if (placeholders) placeholders.style.display = 'flex'; // Use flex to match .countdown-placeholders
+            let dashboard = document.getElementById('dashboard');
+            if (dashboard) dashboard.remove();
+          }
+        });
+    </script>
 </body>
 </html>
