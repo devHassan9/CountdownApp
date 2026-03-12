@@ -50,18 +50,10 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+    <script src="./firebase-config.js"></script>
     <script>
-        const firebaseConfig = {
-          apiKey: "AIzaSyDt4HFq2D_bj0WRrs6No0GdQgr8y35SQNU",
-          authDomain: "countdownapp-6749c.firebaseapp.com",
-          projectId: "countdownapp-6749c",
-          storageBucket: "countdownapp-6749c.firebasestorage.app",
-          messagingSenderId: "458549589638",
-          appId: "1:458549589638:web:c395adea7af891541e4307",
-          measurementId: "G-Y0RHL1BDBX"
-        };
-        
-        firebase.initializeApp(firebaseConfig);
+        console.log('Config from separate file:', window.firebaseConfig);
+        firebase.initializeApp(window.firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
         const storage = firebase.storage();
